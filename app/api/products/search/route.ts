@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic';
 
 import { NextRequest, NextResponse } from 'next/server';
 import axios from 'axios';
+import { validateSearchQuery } from '@/lib/input-validation';
 
 const DEFAULT_PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 50;
@@ -51,17 +52,20 @@ interface SearchResult {
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const query = searchParams.get('q')?.trim();
+    const queryRaw = searchParams.get('q');
     const pageParam = parseInt(searchParams.get('page') || '1', 10);
     const limitParam = parseInt(searchParams.get('limit') || String(DEFAULT_PAGE_SIZE), 10);
 
-    // Validate query parameter
-    if (!query || query.length < 2) {
+    // Validate query parameter (Issue #409: prevent unbounded queries)
+    const queryValidation = validateSearchQuery(queryRaw);
+    if (!queryValidation.valid) {
       return NextResponse.json(
-        { error: 'Search query must be at least 2 characters' },
+        { error: queryValidation.error || 'Invalid search query' },
         { status: 400 }
       );
     }
+
+    const query = queryValidation.sanitized!
 
     // Validate and clamp pagination parameters
     const limit = Math.min(
